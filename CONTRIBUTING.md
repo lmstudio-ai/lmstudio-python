@@ -32,7 +32,7 @@ in a dedicated [documentation repo](https://github.com/lmstudio-ai/docs).
 5. Run `tox -m static` to run the linter and typechecker
 6. Run `tox -e format` to run the code autoformatter
 
-Refer to [`README.md`](./README.md) and [`testing/README.md`](testing/README.md)for additional details
+Refer to [`README.md`](./README.md) and [`tests/README.md`](tests/README.md) for additional details
 on working with the `lmstudio-python` code and test suite.
 
 ## Creating Good Pull Requests
