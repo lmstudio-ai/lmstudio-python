@@ -475,6 +475,9 @@ class Chat:
                 return request
             case ToolCallRequest():
                 return ToolCallRequestData(tool_call_request=request)
+            case {"type": "function"}:
+                request_details = ToolCallRequest._from_any_dict(request)
+                return ToolCallRequestData(tool_call_request=request_details)
             case {"type": "toolCallRequest"}:
                 return ToolCallRequestData._from_any_dict(request)
             case {"toolCallRequest": [*_]} | {"tool_call_request": [*_]}:

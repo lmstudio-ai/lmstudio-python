@@ -31,6 +31,7 @@ from lmstudio.json_api import (
     PredictionResult,
 )
 from lmstudio._sdk_models import (
+    ToolCallRequestDict,
     ToolCallRequestDataDict,
     ToolCallResultDataDict,
 )
@@ -404,6 +405,41 @@ INPUT_TOOL_RESULTS: list[ToolCallResultDataDict] = [
         "content": "another example tool call result",
     },
 ]
+
+
+@pytest.mark.parametrize("entry_path", ["response", "entry", "history"])
+def test_direct_tool_request_dict(entry_path: str) -> None:
+    request: ToolCallRequestDict = {
+        "type": "function",
+        "name": "lookup",
+        "id": "call-1",
+        "arguments": {"n": 42},
+    }
+    chat = Chat()
+    if entry_path == "response":
+        chat.add_assistant_response("Looking up", [request])
+    elif entry_path == "entry":
+        content: AssistantMultiPartInput = ["Looking up", request]
+        chat.add_entry("assistant", content)
+    else:
+        # The convenience importer accepts unwrapped tool request dictionaries.
+        chat = Chat.from_history({"messages": [("assistant", ["Looking up", request])]})  # type: ignore[list-item]
+    expected: ChatHistoryDataDict = {
+        "messages": [
+            {
+                "role": "assistant",
+                "content": [
+                    {"type": "text", "text": "Looking up"},
+                    {"type": "toolCallRequest", "toolCallRequest": request},
+                ],
+            }
+        ],
+    }
+    assert chat._get_history_for_prediction() == expected
+    chat.add_tool_result(
+        {"type": "toolCallResult", "toolCallId": "call-1", "content": "found"}
+    )
+    assert chat._get_history_for_prediction()["messages"][1]["role"] == "tool"
 
 
 def test_get_history() -> None:
