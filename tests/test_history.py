@@ -413,7 +413,10 @@ def test_direct_tool_request_dict(entry_path: str) -> None:
         "type": "function",
         "name": "lookup",
         "id": "call-1",
-        "arguments": {"n": 42},
+        "arguments": {
+            "user_id": 42,
+            "nested_payload": {"item_keys": [{"first_name": "Ada"}]},
+        },
     }
     chat = Chat()
     if entry_path == "response":
