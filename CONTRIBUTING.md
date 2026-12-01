@@ -27,13 +27,20 @@ in a dedicated [documentation repo](https://github.com/lmstudio-ai/docs).
 
 1. Fork this repository
 2. Clone your fork: `git clone git@github.com:lmstudio-ai/lmstudio-python.git` onto your local development machine
-3. Install the `tox` environment manager via your preferred mechanism (such as `pipx` or `uvx`)
-4. Run `tox -m test` to run the test suite (`pytest` is the test runner, pass options after a `--` separator)
+3. Set up `pdm`, `tox`, and the `tox-pdm` plugin as described in [Development Environment](./README.md#development-environment).
+   To use the same locked dependencies as CI, run these commands from the checkout in an isolated Python environment:
+
+   ```bash
+   python -m pip install -r ci-bootstrap-requirements.txt
+   python -m pdm sync --no-self --dev
+   ```
+
+   Run `tox` from the environment that `pdm sync` populated. If PDM created an in-project `.venv`, activate it first.
+4. Run `tox -m test` to run the test suite. To run only tests that don't require the LM Studio application, use `tox -m test -- -m 'not lmstudio'`.
 5. Run `tox -m static` to run the linter and typechecker
 6. Run `tox -e format` to run the code autoformatter
 
-Refer to [`README.md`](./README.md) and [`testing/README.md`](testing/README.md)for additional details
-on working with the `lmstudio-python` code and test suite.
+See the [test suite guide](tests/README.md) for the LM Studio application and model setup required by the full test suite.
 
 ## Creating Good Pull Requests
 
