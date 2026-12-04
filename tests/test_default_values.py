@@ -1,8 +1,10 @@
 """Tests for default parameter values in tool definitions."""
 
+from typing import Any
+
 import pytest
 
-from msgspec import defstruct
+from msgspec import convert, defstruct, to_builtins
 
 from lmstudio.json_api import _NO_DEFAULT, ToolFunctionDef, ToolFunctionDefDict
 from lmstudio.schemas import _to_json_schema
@@ -189,3 +191,27 @@ class TestDefaultValues:
         assert properties["age"].get("default") == 18
         assert properties["active"].get("default") is True
         assert "name" in required and "age" not in required and "active" not in required
+
+    def test_unannotated_parameters(self) -> None:
+        """Unannotated parameters are kept in the schema rather than dropped or crashing."""
+
+        def search(query: str, scope, verbose=False, **options: str):  # type: ignore[no-untyped-def]
+            """Search with some parameters left unannotated."""
+            return query, scope, verbose
+
+        tool_def = ToolFunctionDef.from_callable(search)
+        assert tool_def.parameters == {
+            "query": str,
+            "scope": Any,
+            "verbose": {"type": Any, "default": False},
+        }
+
+        params_struct, llm_tool = tool_def._to_llm_tool_def()
+        schema = llm_tool.to_dict()["function"]["parameters"]
+        assert schema is not None
+        assert list(schema["properties"]) == ["query", "scope", "verbose"]
+        assert schema["required"] == ["query", "scope"]
+        assert schema["properties"]["verbose"] == {"default": False}
+        # The implementation still receives every argument the model provides
+        args = to_builtins(convert({"query": "q", "scope": ["a"]}, params_struct))
+        assert search(**args) == ("q", ["a"], False)

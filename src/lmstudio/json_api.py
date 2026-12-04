@@ -1238,12 +1238,20 @@ class ToolFunctionDef:
             # If we can't extract defaults, continue without them
             pass
         else:
+            type_hints = parameters
+            parameters = {}
             for param_name, param in sig.parameters.items():
-                if param.default is not inspect.Parameter.empty:
+                if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
+                    # *args and **kwargs can't be passed as named tool arguments
+                    continue
+                # Unannotated parameters accept any JSON value
+                param_type = type_hints.get(param_name, Any)
+                if param.default is inspect.Parameter.empty:
+                    parameters[param_name] = param_type
+                else:
                     # Convert to inline format: {"type": type, "default": value}
-                    original_type = parameters[param_name]
                     parameters[param_name] = {
-                        "type": original_type,
+                        "type": param_type,
                         "default": param.default,
                     }
 
