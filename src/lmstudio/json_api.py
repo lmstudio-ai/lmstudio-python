@@ -1241,6 +1241,12 @@ class ToolFunctionDef:
             type_hints = parameters
             parameters = {}
             for param_name, param in sig.parameters.items():
+                if param.kind is param.POSITIONAL_ONLY:
+                    # Tool implementations are always called with keyword arguments
+                    raise LMStudioValueError(
+                        f"Could not use {f!r} as a tool: positional-only "
+                        f"parameter {param_name!r} can't be passed by name"
+                    )
                 if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
                     # *args and **kwargs can't be passed as named tool arguments
                     continue

@@ -6,6 +6,7 @@ import pytest
 
 from msgspec import convert, defstruct, to_builtins
 
+from lmstudio import LMStudioValueError
 from lmstudio.json_api import _NO_DEFAULT, ToolFunctionDef, ToolFunctionDefDict
 from lmstudio.schemas import _to_json_schema
 
@@ -215,3 +216,15 @@ class TestDefaultValues:
         # The implementation still receives every argument the model provides
         args = to_builtins(convert({"query": "q", "scope": ["a"]}, params_struct))
         assert search(**args) == ("q", ["a"], False)
+
+    def test_positional_only_parameters_rejected(self) -> None:
+        """Positional-only parameters can't be passed as named tool arguments."""
+
+        def add(a: int, b: int, /) -> int:
+            """Add two numbers."""
+            return a + b
+
+        with pytest.raises(LMStudioValueError, match="positional-only parameter 'a'"):
+            ToolFunctionDef.from_callable(add)
+        with pytest.raises(LMStudioValueError, match="positional-only parameter"):
+            ToolFunctionDef.from_callable(len)
