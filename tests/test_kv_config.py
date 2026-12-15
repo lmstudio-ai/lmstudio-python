@@ -569,6 +569,63 @@ def test_kv_stack_prediction_config_conflict() -> None:
         prediction_config_to_kv_config_stack(BaseModel, PREDICTION_CONFIG)
 
 
+DISABLED_PREDICTION_CONFIG: LlmPredictionConfigDict = {
+    "maxTokens": False,
+    "minPSampling": False,
+    "repeatPenalty": False,
+    "topPSampling": False,
+}
+
+SC_DISABLED_PREDICTION_CONFIG = {
+    "max_tokens": False,
+    "min_p_sampling": False,
+    "repeat_penalty": False,
+    "top_p_sampling": False,
+}
+
+EXPECTED_DISABLED_PREDICTION_FIELDS: list[KvConfigFieldDict] = [
+    {
+        "key": "llm.prediction.maxPredictedTokens",
+        "value": {"checked": False, "value": 1},
+    },
+    {
+        "key": "llm.prediction.minPSampling",
+        "value": {"checked": False, "value": 0.05},
+    },
+    {
+        "key": "llm.prediction.repeatPenalty",
+        "value": {"checked": False, "value": 1.0},
+    },
+    {
+        "key": "llm.prediction.topPSampling",
+        "value": {"checked": False, "value": 0.95},
+    },
+]
+
+
+@pytest.mark.parametrize(
+    "config_dict", (DISABLED_PREDICTION_CONFIG, SC_DISABLED_PREDICTION_CONFIG)
+)
+def test_kv_stack_prediction_config_disabled_fields(config_dict: DictObject) -> None:
+    # Setting a checkbox field to False disables it, rather than sending False as its value
+    structured, kv_stack = prediction_config_to_kv_config_stack(None, config_dict)  # type: ignore[arg-type]
+    assert not structured
+    expected_stack: KvConfigStackDict = {
+        "layers": [
+            {
+                "layerName": "apiOverride",
+                "config": {"fields": EXPECTED_DISABLED_PREDICTION_FIELDS},
+            }
+        ]
+    }
+    assert kv_stack.to_dict() == expected_stack
+
+
+def test_parse_server_config_prediction_disabled_fields() -> None:
+    server_config = {"fields": EXPECTED_DISABLED_PREDICTION_FIELDS}
+    assert parse_server_config(server_config) == DISABLED_PREDICTION_CONFIG
+
+
 # TODO: Come up with a way to do the strict checks that applies to nested dicts
 #       (this will most likely involve changing the data model code generation)
 # def test_nested_unknown_keys() -> None:
