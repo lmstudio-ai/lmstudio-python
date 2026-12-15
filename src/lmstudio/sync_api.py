@@ -5,7 +5,7 @@ import time
 import weakref
 
 from abc import abstractmethod
-from concurrent.futures import Future as SyncFuture, ThreadPoolExecutor, as_completed
+from concurrent.futures import Future as SyncFuture, ThreadPoolExecutor
 from contextlib import (
     contextmanager,
     ExitStack,
@@ -1471,9 +1471,10 @@ class LLM(SyncModelHandle[_SyncSessionLlm]):
                             )
                         return fut.result()
 
+                    # Report the results in the same order as the requests
+                    # (as models pair tool results with their requests by position)
                     tool_results = [
-                        _finish_tool_call(fut)
-                        for fut in as_completed(pending_tool_calls)
+                        _finish_tool_call(fut) for fut in pending_tool_calls
                     ]
                     requests_message = agent_chat.add_assistant_response(
                         prediction, tool_call_requests
