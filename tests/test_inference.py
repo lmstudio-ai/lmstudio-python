@@ -2,8 +2,10 @@
 
 import asyncio
 import logging
+import time
 
-from typing import Any
+from contextlib import contextmanager
+from typing import Any, Iterator, cast
 
 import pytest
 from pytest import LogCaptureFixture as LogCap
@@ -18,6 +20,7 @@ from lmstudio import (
     ToolFunctionDef,
 )
 from lmstudio.json_api import ChatResponseEndpoint
+from lmstudio.sync_api import LLM
 from lmstudio._sdk_models import LlmToolParameters
 
 from .support import (
@@ -157,3 +160,110 @@ def test_async_tool_accepted() -> None:
     assert llm_tools.tools is not None
     assert len(llm_tools.tools) == 1
     assert len(client_map) == 1
+
+
+_FAKE_LLM_INFO = {
+    "type": "llm",
+    "modelKey": "fake-model",
+    "format": "gguf",
+    "displayName": "Fake model",
+    "path": "fake-model",
+    "sizeBytes": 1,
+    "vision": False,
+    "trainedForToolUse": True,
+    "maxContextLength": 4096,
+}
+
+_FAKE_PREDICTION_SUCCESS = {
+    "type": "success",
+    "stats": {"stopReason": "eosFound"},
+    "modelInfo": _FAKE_LLM_INFO,
+    "loadModelConfig": {"fields": []},
+    "predictionConfig": {"fields": []},
+}
+
+
+def _fake_tool_call_message(call_id: str, name: str) -> dict[str, Any]:
+    return {
+        "type": "toolCallGenerationEnd",
+        "toolCallRequest": {
+            "type": "function",
+            "id": call_id,
+            "name": name,
+            "arguments": {},
+        },
+    }
+
+
+class _FakePredictionChannel:
+    def __init__(self, messages: list[dict[str, Any]], final_delay: float) -> None:
+        self._messages = messages
+        self._final_delay = final_delay
+
+    def rx_stream(self) -> Iterator[dict[str, Any]]:
+        for message in self._messages:
+            if message["type"] == "success":
+                # Simulate the model still generating after the tool call requests
+                time.sleep(self._final_delay)
+            yield message
+
+    def cancel(self) -> None:
+        pass
+
+
+class _FakeSyncSession:
+    def __init__(self, rounds: list[list[dict[str, Any]]], final_delay: float) -> None:
+        self._rounds = iter(rounds)
+        self._final_delay = final_delay
+
+    @contextmanager
+    def _create_channel(self, _endpoint: Any) -> Iterator[_FakePredictionChannel]:
+        yield _FakePredictionChannel(next(self._rounds), self._final_delay)
+
+
+def _slow_tool() -> str:
+    """Tool that takes a while to run"""
+    time.sleep(0.2)
+    return "slow"
+
+
+def _fast_tool() -> str:
+    """Tool that runs immediately"""
+    return "fast"
+
+
+@pytest.mark.parametrize(
+    "max_parallel_tool_calls,final_delay",
+    [
+        # All tool calls complete before the prediction does
+        (1, 0.3),
+        # The first tool call is still running when the prediction completes
+        (4, 0.05),
+    ],
+)
+def test_sync_act_tool_results_follow_request_order(
+    max_parallel_tool_calls: int, final_delay: float
+) -> None:
+    tool_names = ["_slow_tool", *(["_fast_tool"] * 7)]
+    call_ids = [f"call_{i}" for i in range(len(tool_names))]
+    first_round = [
+        _fake_tool_call_message(call_id, name)
+        for call_id, name in zip(call_ids, tool_names)
+    ]
+    first_round.append(_FAKE_PREDICTION_SUCCESS)
+    session = _FakeSyncSession([first_round, [_FAKE_PREDICTION_SUCCESS]], final_delay)
+    llm = LLM("fake-model", cast(Any, session))
+    messages: list[Any] = []
+    llm.act(
+        "Run the tools",
+        [_slow_tool, _fast_tool],
+        max_parallel_tool_calls=max_parallel_tool_calls,
+        on_message=messages.append,
+    )
+    requests_message, results_message = messages[:2]
+    request_ids = [part.tool_call_request.id for part in requests_message.content[1:]]
+    assert request_ids == call_ids
+    result_ids = [part.tool_call_id for part in results_message.content]
+    assert result_ids == call_ids
+    result_contents = [part.content for part in results_message.content]
+    assert result_contents == ['"slow"', *(['"fast"'] * 7)]
