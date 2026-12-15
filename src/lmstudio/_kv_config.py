@@ -62,14 +62,28 @@ class ConfigField:
         client_config[self.client_key] = value
 
 
+# Sentinel for checkbox fields that can't be disabled by setting them to False
+_NO_UNCHECKED_VALUE = object()
+
+
 @dataclass(frozen=True)
 class CheckboxField(ConfigField):
+    # Client configs disable some checkbox fields by setting them to False
+    # The server still expects a value of the field's type in that case
+    unchecked_value: Any = _NO_UNCHECKED_VALUE
+
     def to_kv_field(
         self, server_key: str, client_config: DictObject
     ) -> KvConfigFieldDict | None:
+        value = client_config[self.client_key]
+        if value is False and self.unchecked_value is not _NO_UNCHECKED_VALUE:
+            return {
+                "key": server_key,
+                "value": {"checked": False, "value": self.unchecked_value},
+            }
         return {
             "key": server_key,
-            "value": {"checked": True, "value": client_config[self.client_key]},
+            "value": {"checked": True, "value": value},
         }
 
     def update_client_config(
@@ -78,6 +92,9 @@ class CheckboxField(ConfigField):
         if value.get("checked", False):
             # Tolerate 'value' being omitted
             client_config[self.client_key] = value.get("value", None)
+        elif self.unchecked_value is not _NO_UNCHECKED_VALUE:
+            # Report disabled fields the same way the client config disables them
+            client_config[self.client_key] = False
 
 
 @dataclass(frozen=True)
@@ -232,17 +249,19 @@ SUPPORTED_SERVER_KEYS: dict[str, DictObject] = {
     },
     "llm.prediction": {
         "contextOverflowPolicy": ConfigField("contextOverflowPolicy"),
-        "maxPredictedTokens": CheckboxField("maxTokens"),  # Shorter name in client API
-        "minPSampling": CheckboxField("minPSampling"),
+        # Unchecked values for checkbox fields match those used by lmstudio-js
+        # (and the client API uses a shorter name for "maxPredictedTokens")
+        "maxPredictedTokens": CheckboxField("maxTokens", 1),
+        "minPSampling": CheckboxField("minPSampling", 0.05),
         "promptTemplate": ConfigField("promptTemplate"),
-        "repeatPenalty": CheckboxField("repeatPenalty"),
+        "repeatPenalty": CheckboxField("repeatPenalty", 1.0),
         "stopStrings": ConfigField("stopStrings"),
         "structured": ConfigField("structured"),
         "temperature": ConfigField("temperature"),
         "toolCallStopStrings": ConfigField("toolCallStopStrings"),
         "tools": ConfigField("rawTools"),  # Encourage calling .act() instead
         "topKSampling": ConfigField("topKSampling"),
-        "topPSampling": CheckboxField("topPSampling"),
+        "topPSampling": CheckboxField("topPSampling", 0.95),
         "llama": {
             # Nested KV structure is flattened in client API
             "cpuThreads": ConfigField("cpuThreads"),
